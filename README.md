@@ -35,6 +35,53 @@ I reconstructed the full attack from initial access to cleanup across **8 stages
 | 19:43 | Exfiltration | `curl` upload fails, then PowerShell fallback to `:8081/api/upload` fails |
 | Day 5, 23:54 | Defense evasion | `sc delete MSUpdateService` removes the persistence service |
 
+## Evidence by stage
+
+### 1. Initial access: RDP password spray
+`159.26.106.84` was the only external IP with both failures and successes: 10 failed logons, then 5 successful ones.
+
+![Logon failures and successes by remote IP](images/01-initial-access-spray-by-ip.png)
+
+![Successful network logon as slflare from the attacker IP](images/02-initial-access-successful-logon.png)
+
+### 2. Execution: disguised payload
+`msupdate.exe` ran from `C:\Users\Public` with PowerShell arguments (`-ExecutionPolicy Bypass -File update_check.ps1`), showing it was renamed PowerShell.
+
+![msupdate.exe in the process events](images/03-execution-msupdate-process.png)
+
+![Full command line of msupdate.exe](images/04-execution-command-line.png)
+
+### 3. Persistence: fake Windows service
+`sc.exe create "MSUpdateService"` registered a service that runs PowerShell at boot.
+
+![sc.exe creating MSUpdateService](images/05-persistence-service-created.png)
+
+### 4. Discovery: learning the environment
+The first quiet command was `net user`, followed by a scripted burst of host, privilege, and network recon.
+
+![net user as the first recon command](images/06-discovery-net-user.png)
+
+![Privilege recon: whoami /all and net localgroup administrators](images/07-discovery-privilege-recon.png)
+
+![Network recon: netstat, tasklist, wmic, query user](images/08-discovery-network-recon.png)
+
+### 5. Collection: staging the data
+PowerShell created `backup_sync.zip` in the user's Temp folder.
+
+![backup_sync.zip created by PowerShell](images/09-collection-backup-zip.png)
+
+### 6. Exfiltration: two failed uploads
+The attacker tried `curl -X POST`, then switched to PowerShell `Invoke-WebRequest` to `185.92.220.87:8081/api/upload`. Both failed.
+
+![curl upload attempt](images/10-exfil-curl-attempt.png)
+
+![PowerShell Invoke-WebRequest upload attempt](images/11-exfil-powershell-attempt.png)
+
+### 7. Defense evasion: cleanup four days later
+The same account returned and ran `sc delete MSUpdateService`.
+
+![sc delete MSUpdateService on day 5](images/12-defense-evasion-service-deleted.png)
+
 ## Key queries
 
 **Find the attacker IP (failures followed by successes):**
